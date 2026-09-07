@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Текстовый Редактор</title>
+    <style>
+        :root {
+            --header-bg: #3f51b5;
+            --header-text: #ffffff;
+            --body-bg: #e0e0e0;
+            --text-color: #1f2937;
+            --menu-bg: #ffffff;
+            --menu-text: #374151;
+            --menu-hover: #f3f4f6;
+            --modal-bg: #ffffff;
+            --border-color: #e5e7eb;
+            --input-border: #3f51b5;
+            --hl-color: #ffff00;
+        }
+
+        [data-theme="dark"] {
+            --header-bg: #1f1f1f;
+            --header-text: #e0e0e0;
+            --body-bg: #121212;
+            --text-color: #e0e0e0;
+            --menu-bg: #2c2c2c;
+            --menu-text: #e0e0e0;
+            --menu-hover: #3d3d3d;
+            --modal-bg: #2c2c2c;
+            --border-color: #3d3d3d;
+            --input-border: #9fa8da;
+            --hl-color: #bfa100;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--body-bg);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        header {
+            background-color: var(--header-bg);
+            color: var(--header-text);
+            height: 56px;
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            z-index: 10;
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .title {
+            font-size: 1.125rem; font-weight: 500;
+            flex-grow: 1; white-space: nowrap; overflow: hidden;
+            text-overflow: ellipsis; user-select: none;
+        }
+
+        .header-actions { display: flex; align-items: center; gap: 4px; }
+
+        .icon-btn {
+            background: transparent; border: none; color: inherit;
+            padding: 8px; border-radius: 50%; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: background-color 0.2s;
+        }
+        .icon-btn:hover { background-color: rgba(255,255,255,0.15); }
+        .icon-btn svg { width: 22px; height: 22px; fill: currentColor; }
+
+        .dropdown {
+            display: none; position: absolute; top: 52px; right: 8px;
+            width: 280px; background-color: var(--menu-bg); color: var(--menu-text);
+            border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            padding: 8px 0; z-index: 50; font-size: 0.95rem;
+        }
+        .dropdown.show { display: block; animation: fadeIn 0.15s ease-out; }
+        
+        .dropdown-mini { width: 200px; right: 48px; }
+
+        .menu-item {
+            width: 100%; text-align: left; padding: 12px 16px;
+            background: transparent; border: none; color: inherit;
+            display: flex; align-items: center; cursor: pointer; font-size: inherit; font-family: inherit;
+        }
+        .menu-item:hover { background-color: var(--menu-hover); }
+        .menu-item svg { width: 20px; height: 20px; fill: currentColor; opacity: 0.7; margin-right: 16px; flex-shrink: 0; }
+        .divider { border-top: 1px solid var(--border-color); margin: 4px 0; }
+
+        .search-bar {
+            display: none; background-color: var(--menu-bg); color: var(--text-color);
+            padding: 8px 16px; border-bottom: 1px solid var(--border-color);
+            align-items: center; z-index: 5;
+        }
+        .search-bar.show { display: flex; animation: slideDown 0.2s ease-out; }
+        .search-input {
+            flex-grow: 1; background: transparent; border: 1px solid var(--border-color);
+            color: inherit; padding: 8px 12px; border-radius: 4px; outline: none; font-size: 1rem;
+        }
+
+        .editor-container {
+            position: relative; flex-grow: 1; overflow: hidden; margin: 4px;
+        }
+        
+        #backdrop {
+            position: absolute; inset: 0; padding: 12px; 
+            font-size: 1rem; line-height: 1.5; font-family: inherit;
+            white-space: pre-wrap; word-wrap: break-word; color: transparent;
+            pointer-events: none; overflow-y: auto; overflow-x: hidden;
+            scrollbar-width: none; -ms-overflow-style: none;
+        }
+        #backdrop::-webkit-scrollbar { display: none; }
+        
+        #editor {
+            position: absolute; inset: 0; width: 100%; height: 100%;
+            background: transparent; border: none; resize: none; outline: none;
+            padding: 12px; font-size: 1rem; line-height: 1.5; color: inherit;
+            font-family: inherit; overflow-y: auto; overflow-x: hidden;
+        }
+        #editor::-webkit-scrollbar { width: 8px; }
+        #editor::-webkit-scrollbar-track { background: transparent; }
+        #editor::-webkit-scrollbar-thumb { background-color: rgba(150,150,150,0.4); border-radius: 4px; }
+        
+        mark { background-color: var(--hl-color); color: transparent; border-radius: 2px; }
+
+        .modal-overlay {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+            align-items: center; justify-content: center; z-index: 100;
+        }
+        .modal-overlay.show { display: flex; animation: fadeIn 0.2s ease-out; }
+
+        .modal-box {
+            background-color: var(--modal-bg); color: var(--text-color);
+            border-radius: 8px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);
+            width: 340px; max-width: 90vw; padding: 20px;
+            max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column;
+        }
+        
+        .modal-title { font-size: 1.125rem; font-weight: 500; margin: 0 0 16px 0; display: flex; align-items: center;}
+        .modal-title svg { width: 24px; height: 24px; fill: currentColor; margin-right: 8px; opacity: 0.8; }
+
+        .modal-input {
+            width: 100%; border: none; border-bottom: 2px solid var(--input-border);
+            background: transparent; color: inherit; padding: 8px 0; margin-bottom: 24px;
+            outline: none; font-size: 1rem;
+        }
+
+        .modal-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
+        .btn {
+            padding: 8px 16px; background: transparent; border: none;
+            color: var(--header-bg); text-transform: uppercase; font-size: 0.875rem;
+            font-weight: 500; cursor: pointer; border-radius: 4px; transition: background-color 0.2s;
+        }
+        .btn:hover { background-color: rgba(128,128,128,0.1); }
+        .btn.cancel { color: inherit; opacity: 0.7; }
+        .btn.danger { color: #ef4444; }
+
+        .form-group { margin-bottom: 16px; }
+        .form-label { display: block; font-size: 0.875rem; opacity: 0.8; margin-bottom: 8px; }
+        .select-input, .theme-btn {
+            padding: 10px; border-radius: 4px; border: 1px solid var(--border-color);
+            background-color: transparent; color: inherit; font-size: 0.95rem; cursor: pointer;
+        }
+        .select-input { width: 100%; outline: none; }
+        
+        .theme-buttons { display: flex; gap: 8px; }
+        .theme-btn { flex: 1; padding: 10px 4px; font-size: 0.85rem; text-align: center; }
+        .theme-btn:hover { background-color: rgba(128,128,128,0.1); }
+        
+        .color-picker { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 4px;}
+        .color-picker input[type="color"] { width: 32px; height: 32px; padding: 0; border: none; background: transparent; cursor: pointer; }
+        
+        .github-link {
+            display: flex; justify-content: center; align-items: center;
+            color: #3b82f6; text-decoration: none; font-size: 0.875rem; margin: 16px 0;
+        }
+        .github-link svg { width: 18px; height: 18px; fill: currentColor; margin-right: 6px; }
+
+        .toast {
+            position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%);
+            background: #333; color: #fff; padding: 10px 20px;
+            border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 200; font-size: 0.95rem;
+        }
+        .toast.show { opacity: 1; }
+
+        /* Список черновиков */
+        .draft-list { list-style: none; padding: 0; margin: 0 0 16px 0; overflow-y: auto; max-height: 200px; }
+        .draft-item { padding: 12px 8px; border-bottom: 1px solid var(--border-color); cursor: pointer; display: flex; flex-direction: column; }
+        .draft-item:hover { background-color: var(--menu-hover); }
+        .draft-item-title { font-weight: 500; font-size: 1rem; margin-bottom: 4px; }
+        .draft-item-date { font-size: 0.75rem; opacity: 0.6; }
+
+        .hidden-el { display: none !important; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        @keyframes slideDown { from { transform: translateY(-10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        [dir="rtl"] .menu-item svg, [dir="rtl"] .modal-title svg { margin-right: 0; margin-left: 16px; }
+        [dir="rtl"] .dropdown { right: auto; left: 8px; }
+        [dir="rtl"] .dropdown-mini { right: auto; left: 48px; }
+    </style>
+</head>
+<body dir="ltr">
+
+    <header>
+        <div class="title" id="fileNameDisplay">newfile.txt</div>
+        
+        <div class="header-actions">
+            <button class="icon-btn" onclick="toggleSearch()" title="Поиск">
+                <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            </button>
+            <button class="icon-btn" onclick="handlePaste()" title="Вставить из буфера">
+                <svg viewBox="0 0 24 24"><path d="M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z"/></svg>
+            </button>
+            <button class="icon-btn" id="editBtn" title="Редактировать">
+                <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+            </button>
+            <button class="icon-btn" id="menuBtn" title="Меню">
+                <svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+            </button>
+        </div>
+
+        <!-- Подменю Редактирования (Карандаш) -->
+        <div id="editMenu" class="dropdown dropdown-mini">
+            <button class="menu-item" onclick="handleUndo()">
+                <svg viewBox="0 0 24 24"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg>
+                <span data-i18n="undo">Отменить</span>
+            </button>
+            <button class="menu-item" onclick="handleRedo()">
+                <svg viewBox="0 0 24 24"><path d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z"/></svg>
+                <span data-i18n="redo">Повторить</span>
+            </button>
+        </div>
+
+        <!-- Основное Меню -->
+        <div id="dropdownMenu" class="dropdown">
+            <button class="menu-item" onclick="handleNew()">
+                <svg viewBox="0 0 24 24"><path d="M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z"/></svg>
+                <span data-i18n="newFile">Новый</span>
+            </button>
+            <button class="menu-item" onclick="document.getElementById('fileInput').click(); closeMenu();">
+                <svg viewBox="0 0 24 24"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg>
+                <span data-i18n="openFile">Открыть</span>
+            </button>
+            <button class="menu-item" onclick="handleOpenLast()">
+                <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+                <span data-i18n="openLast">Открыть последний файл</span>
+            </button>
+            
+            <div class="divider"></div>
+            
+            <button class="menu-item" onclick="handleSave()">
+                <svg viewBox="0 0 24 24"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
+                <span data-i18n="save">Сохранить</span>
+            </button>
+            <button class="menu-item" onclick="openSaveAsModal('txt')">
+                <svg viewBox="0 0 24 24"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
+                <span data-i18n="saveAs">Сохранить Как</span>
+            </button>
+            <button class="menu-item" onclick="openSaveAsModal('pdf')">
+                <svg viewBox="0 0 24 24"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1.5h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
+                <span data-i18n="exportPdf">Экспорт в PDF</span>
+            </button>
+            
+            <div class="divider"></div>
+
+            <button class="menu-item" onclick="openSaveDraftModal()">
+                <svg viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/></svg>
+                <span data-i18n="saveDraft">Сохранить как черновик</span>
+            </button>
+            <button class="menu-item" onclick="openDraftsListModal()">
+                <svg viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9H9V9h10v2zm-4 4H9v-2h6v2zm4-8H9V5h10v2z"/></svg>
+                <span data-i18n="myDrafts">Мои черновики</span>
+            </button>
+
+            <div class="divider"></div>
+            
+            <button class="menu-item" onclick="handleShare()">
+                <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"/></svg>
+                <span data-i18n="share">Поделиться...</span>
+            </button>
+            <button class="menu-item" onclick="handlePrint()">
+                <svg viewBox="0 0 24 24"><path d="M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z"/></svg>
+                <span data-i18n="print">Распечатать</span>
+            </button>
+            
+            <div class="divider"></div>
+            
+            <button class="menu-item" onclick="openSettingsModal()">
+                <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.73 8.87c-.11.2-.06.47.12.61l2.03 1.58c-.04.3-.06.61-.06.94s.02.64.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.49-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+                <span data-i18n="settings">Настройки</span>
+            </button>
+            <button class="menu-item" onclick="handleExit()">
+                <svg viewBox="0 0 24 24"><path d="M10.09 15.59L11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-2.58 2.59zM19 3H5c-1.11 0-2 .9-2 2v4h2V5h14v14H5v-4H3v4c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg>
+                <span data-i18n="exit">Выход</span>
+            </button>
+        </div>
+    </header>
+
+    <div id="searchBar" class="search-bar">
+        <input type="text" id="searchInput" class="search-input" data-i18n-ph="enterWord" placeholder="Введите слово...">
+        <button class="icon-btn" onclick="toggleSearch()" style="margin-left: 8px;">
+            <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+    </div>
+
+    <main class="editor-container">
+        <input type="file" id="fileInput" class="hidden-el" accept=".txt" onchange="handleFileOpen(event)">
+        <!-- Фон для подсветки текста при поиске -->
+        <div id="backdrop"></div>
+        <!-- Сам редактор -->
+        <textarea id="editor" data-i18n-ph="placeholder" placeholder="Напишите что-нибудь здесь" spellcheck="false"></textarea>
+    </main>
+
+    <div id="saveAsModal" class="modal-overlay">
+        <div class="modal-box">
+            <h3 class="modal-title" id="saveModalIcon">
+                <svg viewBox="0 0 24 24"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
+                <span data-i18n="saveAsTitle">Сохранить как</span>
+            </h3>
+            <input type="text" id="saveAsInput" class="modal-input" value="newfile.txt">
+            <div class="modal-buttons">
+                <button onclick="closeModal('saveAsModal')" class="btn cancel" data-i18n="cancel">Отмена</button>
+                <button onclick="confirmSaveAs()" class="btn" data-i18n="ok">ОК</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="saveDraftModal" class="modal-overlay">
+        <div class="modal-box">
+            <h3 class="modal-title">
+                <svg viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/></svg>
+                <span data-i18n="saveDraft">Сохранить как черновик</span>
+            </h3>
+            <input type="text" id="draftNameInput" class="modal-input" data-i18n-ph="draftName" placeholder="Название черновика">
+            <div class="modal-buttons">
+                <button onclick="closeModal('saveDraftModal')" class="btn cancel" data-i18n="cancel">Отмена</button>
+                <button onclick="confirmSaveDraft()" class="btn" data-i18n="ok">ОК</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="draftsListModal" class="modal-overlay">
+        <div class="modal-box">
+            <h3 class="modal-title">
+                <svg viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9H9V9h10v2zm-4 4H9v-2h6v2zm4-8H9V5h10v2z"/></svg>
+                <span data-i18n="myDrafts">Мои черновики</span>
+            </h3>
+            <ul id="draftsList" class="draft-list"></ul>
+            <div class="modal-buttons" style="justify-content: space-between;">
+                <button onclick="deleteAllDrafts()" class="btn danger" data-i18n="delAll">Удалить все</button>
+                <button onclick="closeModal('draftsListModal')" class="btn" data-i18n="ok">ОК</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="settingsModal" class="modal-overlay">
+        <div class="modal-box">
+            <h3 class="modal-title">
+                <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.73 8.87c-.11.2-.06.47.12.61l2.03 1.58c-.04.3-.06.61-.06.94s.02.64.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.49-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+                <span data-i18n="settings">Настройки</span>
+            </h3>
+            
+            <div class="form-group">
+                <label class="form-label" data-i18n="lang">Язык интерфейса</label>
+                <select id="langSelect" class="select-input" onchange="changeLanguage(this.value)">
+                    <option value="ru">🇷🇺 Русский</option>
+                    <option value="en">🇬🇧 English</option>
+                    <option value="de">🇩🇪 Deutsch</option>
+                    <option value="zh">🇨🇳 中文</option>
+                    <option value="be">🇧🇾 Беларуская</option>
+                    <option value="mk">🇲🇰 Македонски</option>
+                    <option value="ar">🇸🇦 العربية</option>
+                    <option value="cy">🏴󠁧󠁢󠁷󠁬󠁳󠁿 Cymraeg</option>
+                    <option value="uk">🇺🇦 Українська</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" data-i18n="theme">Тема</label>
+                <div class="theme-buttons">
+                    <button onclick="setTheme('light')" class="theme-btn" data-i18n="light">Светлая 🌞</button>
+                    <button onclick="setTheme('dark')" class="theme-btn" data-i18n="dark">Тёмная 🌛</button>
+                    <button onclick="setTheme('custom')" class="theme-btn" data-i18n="customTheme">Своя</button>
+                </div>
+            </div>
+
+            <div id="customColors" class="hidden-el form-group" style="padding-top:8px;">
+                <div class="color-picker">
+                    <label class="form-label" style="margin:0;" data-i18n="headerCol">Цвет шапки</label>
+                    <input type="color" id="colHeader" onchange="applyCustomTheme()">
+                </div>
+                <div class="color-picker">
+                    <label class="form-label" style="margin:0;" data-i18n="bgCol">Цвет фона</label>
+                    <input type="color" id="colBg" onchange="applyCustomTheme()">
+                </div>
+                <div class="color-picker">
+                    <label class="form-label" style="margin:0;" data-i18n="textCol">Цвет текста</label>
+                    <input type="color" id="colText" onchange="applyCustomTheme()">
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <div class="color-picker">
+                    <label class="form-label" style="margin:0;" data-i18n="hlColor">Цвет выделения</label>
+                    <input type="color" id="colHighlight" value="#ffff00" onchange="updateHighlightColor(this.value)">
+                </div>
+            </div>
+
+            <div style="text-align: center; margin-bottom: 12px;">
+                <button onclick="exportDrafts()" class="btn" style="background: rgba(128,128,128,0.1); width: 100%;" data-i18n="expDrafts">Экспорт черновиков</button>
+            </div>
+
+            <a href="https://github.com/berestnevnikolaj671-kot/Busya-TextRedactor" target="_blank" class="github-link">
+                <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12c0 4.42 2.87 8.17 6.84 9.49.5.09.68-.22.68-.48v-1.69c-2.78.6-3.37-1.34-3.37-1.34-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.61.07-.61 1.01.07 1.54 1.04 1.54 1.04.9 1.54 2.36 1.1 2.93.84.09-.65.35-1.1.64-1.35-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02.8-.22 1.65-.33 2.5-.33.85 0 1.7.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .26.18.58.69.48C19.13 20.17 22 16.42 22 12c0-5.52-4.48-10-10-10z"/></svg>
+                <span data-i18n="github">Мой проект на GitHub</span>
+            </a>
+
+            <div class="modal-buttons" style="margin-top:16px;">
+                <button onclick="closeModal('settingsModal')" class="btn" data-i18n="ok">ОК</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast">Сообщение</div>
+
+    <script>
+        const translations = {
+            ru: { newFile: "Новый", openFile: "Открыть", openLast: "Открыть последний файл", save: "Сохранить", saveAs: "Сохранить Как", exportPdf: "Экспорт в PDF", share: "Поделиться...", print: "Распечатать", settings: "Настройки", exit: "Выход", saveAsTitle: "Сохранить как", cancel: "Отмена", ok: "ОК", lang: "Язык интерфейса", theme: "Тема", light: "Светлая 🌞", dark: "Тёмная 🌛", customTheme: "Своя", headerCol: "Цвет шапки", bgCol: "Цвет фона", textCol: "Цвет текста", placeholder: "Напишите что-нибудь здесь", noLastFile: "Нет сохраненного файла", savedAs: "Сохранен как", errorShare: "Ваш браузер не поддерживает Поделиться", appTitle: "Текстовый Редактор", github: "Мой проект на GitHub", undo: "Отменить", redo: "Повторить", paste: "Вставить из буфера", hlColor: "Цвет выделения", saveDraft: "Сохранить как черновик", myDrafts: "Мои черновики", draftName: "Название черновика", delAll: "Удалить все", expDrafts: "Экспорт черновиков", noDrafts: "Нет черновиков", enterWord: "Введите слово..." },
+            en: { newFile: "New", openFile: "Open", openLast: "Open last file", save: "Save", saveAs: "Save As", exportPdf: "Export to PDF", share: "Share...", print: "Print", settings: "Settings", exit: "Exit", saveAsTitle: "Save as", cancel: "Cancel", ok: "OK", lang: "Language", theme: "Theme", light: "Light 🌞", dark: "Dark 🌛", customTheme: "Custom", headerCol: "Header Color", bgCol: "Background Color", textCol: "Text Color", placeholder: "Write something here", noLastFile: "No last file saved", savedAs: "Saved as", errorShare: "Sharing not supported", appTitle: "Text Editor", github: "My GitHub project", undo: "Undo", redo: "Redo", paste: "Paste from clipboard", hlColor: "Highlight Color", saveDraft: "Save as draft", myDrafts: "My drafts", draftName: "Draft name", delAll: "Delete all", expDrafts: "Export drafts", noDrafts: "No drafts", enterWord: "Enter word..." },
+            de: { newFile: "Neu", openFile: "Öffnen", openLast: "Letzte Datei öffnen", save: "Speichern", saveAs: "Speichern unter", exportPdf: "Als PDF exportieren", share: "Teilen...", print: "Drucken", settings: "Einstellungen", exit: "Beenden", saveAsTitle: "Speichern unter", cancel: "Abbrechen", ok: "OK", lang: "Sprache", theme: "Thema", light: "Hell 🌞", dark: "Dunkel 🌛", customTheme: "Benutzerdef.", headerCol: "Kopfzeilenfarbe", bgCol: "Hintergrundfarbe", textCol: "Textfarbe", placeholder: "Schreiben Sie hier etwas", noLastFile: "Keine letzte Datei", savedAs: "Gespeichert als", errorShare: "Teilen nicht unterstützt", appTitle: "Texteditor", github: "Mein GitHub-Projekt", undo: "Rückgängig", redo: "Wiederholen", paste: "Einfügen", hlColor: "Hervorhebungsfarbe", saveDraft: "Als Entwurf speichern", myDrafts: "Meine Entwürfe", draftName: "Entwurfsname", delAll: "Alle löschen", expDrafts: "Entwürfe exportieren", noDrafts: "Keine Entwürfe", enterWord: "Wort eingeben..." },
+            zh: { newFile: "新建", openFile: "打开", openLast: "打开最近文件", save: "保存", saveAs: "另存为", exportPdf: "导出为 PDF", share: "分享...", print: "打印", settings: "设置", exit: "退出", saveAsTitle: "另存为", cancel: "取消", ok: "确定", lang: "界面语言", theme: "主题", light: "浅色 🌞", dark: "深色 🌛", customTheme: "自定义", headerCol: "标题颜色", bgCol: "背景颜色", textCol: "文本颜色", placeholder: "在这里写点什么", noLastFile: "没有最近的文件", savedAs: "已保存为", errorShare: "不支持分享", appTitle: "文本编辑器", github: "我的 GitHub 项目", undo: "撤销", redo: "重做", paste: "粘贴", hlColor: "高亮颜色", saveDraft: "保存为草稿", myDrafts: "我的草稿", draftName: "草稿名称", delAll: "全部删除", expDrafts: "导出草稿", noDrafts: "无草稿", enterWord: "输入单词..." },
+            be: { newFile: "Новы", openFile: "Адкрыць", openLast: "Адкрыць апошні файл", save: "Захаваць", saveAs: "Захаваць як", exportPdf: "Экспарт у PDF", share: "Падзяліцца...", print: "Раздрукаваць", settings: "Налады", exit: "Выхад", saveAsTitle: "Захаваць як", cancel: "Адмена", ok: "ОК", lang: "Мова інтэрфейсу", theme: "Тэма", light: "Светлая 🌞", dark: "Цёмная 🌛", customTheme: "Свая", headerCol: "Колер шапкі", bgCol: "Колер фону", textCol: "Колер тэксту", placeholder: "Напішыце што-небудзь тут", noLastFile: "Няма захаванага файла", savedAs: "Захаваны як", errorShare: "Не падтрымліваецца", appTitle: "Тэкставы рэдактар", github: "Мой праект на GitHub", undo: "Адмяніць", redo: "Паўтарыць", paste: "Уставіць", hlColor: "Колер вылучэння", saveDraft: "Захаваць як чарнавік", myDrafts: "Мае чарнавікі", draftName: "Назва чарнавіка", delAll: "Выдаліць усё", expDrafts: "Экспарт чарнавікоў", noDrafts: "Няма чарнавікоў", enterWord: "Увядзіце слова..." },
+            mk: { newFile: "Нов", openFile: "Отвори", openLast: "Отвори последна", save: "Зачувај", saveAs: "Зачувај како", exportPdf: "Извези во PDF", share: "Сподели...", print: "Печати", settings: "Поставки", exit: "Излез", saveAsTitle: "Зачувај како", cancel: "Откажи", ok: "ВО РЕД", lang: "Јазик", theme: "Тема", light: "Светла 🌞", dark: "Темна 🌛", customTheme: "Прилагодена", headerCol: "Боја на заглавие", bgCol: "Боја на позадина", textCol: "Боја на текст", placeholder: "Напишете нешто тука", noLastFile: "Нема последна датотека", savedAs: "Зачувано како", errorShare: "Не е поддржано", appTitle: "Уредувач", github: "Мојот проект на GitHub", undo: "Врати", redo: "Повтори", paste: "Залепи", hlColor: "Боја на истакнување", saveDraft: "Зачувај нацрт", myDrafts: "Мои нацрти", draftName: "Име на нацрт", delAll: "Избриши сè", expDrafts: "Извези нацрти", noDrafts: "Нема нацрти", enterWord: "Внесете збор..." },
+            ar: { newFile: "جديد", openFile: "فتح", openLast: "الملف الأخير", save: "حفظ", saveAs: "حفظ باسم", exportPdf: "تصدير PDF", share: "مشاركة...", print: "طباعة", settings: "إعدادات", exit: "خروج", saveAsTitle: "حفظ باسم", cancel: "إلغاء", ok: "موافق", lang: "اللغة", theme: "السمة", light: "فاتح 🌞", dark: "داكن 🌛", customTheme: "مخصص", headerCol: "لون العنوان", bgCol: "الخلفية", textCol: "لون النص", placeholder: "اكتب شيئًا هنا", noLastFile: "لا يوجد ملف أخير", savedAs: "تم الحفظ باسم", errorShare: "غير مدعوم", appTitle: "محرر النصوص", github: "مشروعي على GitHub", undo: "تراجع", redo: "إعادة", paste: "لصق", hlColor: "لون التمييز", saveDraft: "حفظ كمسودة", myDrafts: "مسوداتي", draftName: "اسم المسودة", delAll: "حذف الكل", expDrafts: "تصدير المسودات", noDrafts: "لا توجد مسودات", enterWord: "أدخل كلمة..." },
+            cy: { newFile: "Newydd", openFile: "Agor", openLast: "Ffeil ddiwethaf", save: "Cadw", saveAs: "Cadw Fel", exportPdf: "Allforio i PDF", share: "Rhannu...", print: "Argraffu", settings: "Gosodiadau", exit: "Gadael", saveAsTitle: "Cadw fel", cancel: "Canslo", ok: "Iawn", lang: "Iaith", theme: "Thema", light: "Golau 🌞", dark: "Tywyll 🌛", customTheme: "Personol", headerCol: "Lliw Pennawd", bgCol: "Cefndir", textCol: "Lliw Testun", placeholder: "Ysgrifennwch yma", noLastFile: "Dim ffeil ddiwethaf", savedAs: "Cadwyd fel", errorShare: "Ni chefnogir", appTitle: "Golygydd Testun", github: "Fy mhrosiect GitHub", undo: "Dadwneud", redo: "Ail-wneud", paste: "Gludo", hlColor: "Lliw amlygu", saveDraft: "Cadw fel drafft", myDrafts: "Fy nrafftiau", draftName: "Enw'r drafft", delAll: "Dileu popeth", expDrafts: "Allforio drafftiau", noDrafts: "Dim drafftiau", enterWord: "Rhowch air..." },
+            uk: { newFile: "Новий", openFile: "Відкрити", openLast: "Останній файл", save: "Зберегти", saveAs: "Зберегти як", exportPdf: "Експорт у PDF", share: "Поділитися...", print: "Друк", settings: "Налаштування", exit: "Вихід", saveAsTitle: "Зберегти як", cancel: "Скасувати", ok: "ОК", lang: "Мова", theme: "Тема", light: "Світла 🌞", dark: "Темна 🌛", customTheme: "Своя", headerCol: "Колір шапки", bgCol: "Колір фону", textCol: "Колір тексту", placeholder: "Напишіть щось", noLastFile: "Немає файла", savedAs: "Збережено як", errorShare: "Не підтримується", appTitle: "Текстовий Редактор", github: "Мій проєкт на GitHub", undo: "Скасувати", redo: "Повторити", paste: "Вставити", hlColor: "Колір виділення", saveDraft: "Зберегти як чернетку", myDrafts: "Мої чернетки", draftName: "Назва чернетки", delAll: "Видалити все", expDrafts: "Експорт чернеток", noDrafts: "Немає чернеток", enterWord: "Введіть слово..." }
+        };
+
+        let currentLang = 'ru';
+        let currentFileName = "newfile.txt";
+        let saveMode = 'txt'; 
+
+        const menuBtn = document.getElementById('menuBtn');
+        const editBtn = document.getElementById('editBtn');
+        const dropdownMenu = document.getElementById('dropdownMenu');
+        const editMenu = document.getElementById('editMenu');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const editor = document.getElementById('editor');
+        const backdrop = document.getElementById('backdrop');
+        const searchBar = document.getElementById('searchBar');
+        const searchInput = document.getElementById('searchInput');
+        const toast = document.getElementById('toast');
+
+        function t(key) { return translations[currentLang][key] || key; }
+
+        function updateTexts() {
+            document.querySelectorAll('[data-i18n]').forEach(el => { el.innerText = t(el.getAttribute('data-i18n')); });
+            document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.getAttribute('data-i18n-ph')); });
+            document.title = currentFileName + " - " + t('appTitle');
+            document.body.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+        }
+
+        function changeLanguage(lang) {
+            currentLang = lang; updateTexts(); localStorage.setItem('busya_lang', lang);
+        }
+
+        function pushHistoryState() { history.pushState({ modalOpen: true }, '', location.href); }
+
+        window.addEventListener('popstate', (e) => {
+            let handled = false;
+            if (dropdownMenu.classList.contains('show')) { dropdownMenu.classList.remove('show'); handled = true; }
+            if (editMenu.classList.contains('show')) { editMenu.classList.remove('show'); handled = true; }
+            
+            ['saveAsModal', 'settingsModal', 'saveDraftModal', 'draftsListModal'].forEach(id => {
+                const m = document.getElementById(id);
+                if(m.classList.contains('show')) { m.classList.remove('show'); handled = true; }
+            });
+
+            if (handled) history.pushState(null, '', location.href);
+        });
+        history.pushState(null, '', location.href);
+
+        menuBtn.addEventListener('click', (e) => {
+            e.stopPropagation(); editMenu.classList.remove('show');
+            if (!dropdownMenu.classList.contains('show')) { dropdownMenu.classList.add('show'); pushHistoryState(); }
+            else { closeMenu(); }
+        });
+
+        editBtn.addEventListener('click', (e) => {
+            e.stopPropagation(); dropdownMenu.classList.remove('show');
+            if (!editMenu.classList.contains('show')) { editMenu.classList.add('show'); pushHistoryState(); }
+            else { closeMenu(); }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!dropdownMenu.contains(e.target) && !menuBtn.contains(e.target)) dropdownMenu.classList.remove('show');
+            if (!editMenu.contains(e.target) && !editBtn.contains(e.target)) editMenu.classList.remove('show');
+        });
+        function closeMenu() { dropdownMenu.classList.remove('show'); editMenu.classList.remove('show'); }
+
+        let toastTimeout;
+        function showToast(message) {
+            toast.textContent = message; toast.classList.add('show');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => { toast.classList.remove('show'); }, 3000);
+        }
+
+        function toggleSearch() {
+            searchBar.classList.toggle('show');
+            if (searchBar.classList.contains('show')) {
+                searchInput.focus();
+                updateHighlight();
+            } else {
+                searchInput.value = '';
+                updateHighlight();
+            }
+        }
+
+        function escapeHtml(unsafe) {
+            return unsafe.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                         .replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        function updateHighlight() {
+            const text = editor.value;
+            const query = searchInput.value;
+            if (!query || !searchBar.classList.contains('show')) {
+                backdrop.innerHTML = escapeHtml(text) + '<br>'; // <br> fixes empty line scroll issue
+                return;
+            }
+            
+            const regex = new RegExp(`(${query.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')})`, 'gi');
+            const highlighted = escapeHtml(text).replace(regex, '<mark>$1</mark>');
+            backdrop.innerHTML = highlighted + '<br>';
+            
+            // Автоматический скролл к первому совпадению
+            const firstMark = backdrop.querySelector('mark');
+            if (firstMark) {
+                editor.scrollTop = firstMark.offsetTop - 20;
+            }
+        }
+
+        searchInput.addEventListener('input', updateHighlight);
+        editor.addEventListener('input', () => {
+            updateHighlight();
+            backupCurrentFile(); 
+            saveHistoryStack();
+        });
+
+        // Синхронизация скролла: Редактор двигает невидимый Backdrop
+        editor.addEventListener('scroll', () => { backdrop.scrollTop = editor.scrollTop; });
+
+        let historyStack = [''];
+        let historyIndex = 0;
+
+        function saveHistoryStack() {
+            if (historyIndex < historyStack.length - 1) {
+                historyStack = historyStack.slice(0, historyIndex + 1);
+            }
+            historyStack.push(editor.value);
+            if (historyStack.length > 50) historyStack.shift();
+            historyIndex = historyStack.length - 1;
+        }
+
+        function handleUndo() {
+            closeMenu();
+            if (historyIndex > 0) {
+                historyIndex--;
+                editor.value = historyStack[historyIndex];
+                updateHighlight();
+            }
+            editor.focus();
+        }
+
+        function handleRedo() {
+            closeMenu();
+            if (historyIndex < historyStack.length - 1) {
+                historyIndex++;
+                editor.value = historyStack[historyIndex];
+                updateHighlight();
+            }
+            editor.focus();
+        }
+
+        async function handlePaste() {
+            try {
+                const text = await navigator.clipboard.readText();
+                const start = editor.selectionStart;
+                const end = editor.selectionEnd;
+                editor.value = editor.value.substring(0, start) + text + editor.value.substring(end);
+                editor.selectionStart = editor.selectionEnd = start + text.length;
+                updateHighlight();
+                saveHistoryStack();
+                editor.focus();
+            } catch (err) {
+                showToast("Ошибка буфера обмена");
+            }
+        }
+
+        let previousState = { name: null, content: null };
+        function backupCurrentFile() {
+            localStorage.setItem('busya_prevName', currentFileName);
+            localStorage.setItem('busya_prevContent', editor.value);
+        }
+
+        function updateFileName(name) {
+            currentFileName = name;
+            fileNameDisplay.textContent = currentFileName;
+            document.title = currentFileName + " - " + t('appTitle');
+        }
+
+        function handleNew() {
+            closeMenu(); backupCurrentFile(); 
+            editor.value = ''; updateFileName('newfile.txt');
+            saveHistoryStack(); updateHighlight();
+        }
+
+        function handleFileOpen(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            backupCurrentFile(); 
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                editor.value = e.target.result; updateFileName(file.name);
+                saveHistoryStack(); updateHighlight();
+            };
+            reader.readAsText(file); event.target.value = ''; 
+        }
+
+        function handleOpenLast() {
+            closeMenu();
+            const prevContent = localStorage.getItem('busya_prevContent');
+            const prevName = localStorage.getItem('busya_prevName');
+            
+            if (prevContent !== null && prevName !== null) {
+                const currContent = editor.value; const currFn = currentFileName;
+                editor.value = prevContent; updateFileName(prevName);
+                localStorage.setItem('busya_prevContent', currContent);
+                localStorage.setItem('busya_prevName', currFn);
+                saveHistoryStack(); updateHighlight();
+                showToast(t('openLast') + " ✓");
+            } else { showToast(t('noLastFile')); }
+        }
+
+        function openModal(id) {
+            closeMenu(); document.getElementById(id).classList.add('show'); pushHistoryState();
+        }
+        function closeModal(id, fromHistory=false) {
+            document.getElementById(id).classList.remove('show');
+            if(!fromHistory) history.back();
+        }
+
+        function handleSave() {
+            closeMenu(); downloadFile('editinbusya.txt', editor.value); updateFileName('editinbusya.txt'); backupCurrentFile();
+        }
+
+        function openSaveAsModal(mode) {
+            saveMode = mode;
+            let ext = mode === 'pdf' ? '.pdf' : '.txt';
+            let baseName = currentFileName.replace(/\.[^/.]+$/, ""); 
+            document.getElementById('saveAsInput').value = baseName + ext;
+            
+            document.getElementById('saveModalIcon').innerHTML = mode === 'pdf' ? 
+                `<svg viewBox="0 0 24 24"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1.5h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg> <span data-i18n="exportPdf">${t('exportPdf')}</span>` :
+                `<svg viewBox="0 0 24 24"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg> <span data-i18n="saveAsTitle">${t('saveAs')}</span>`;
+            
+            openModal('saveAsModal');
+        }
+
+        function confirmSaveAs() {
+            let newName = document.getElementById('saveAsInput').value.trim();
+            if (!newName) newName = saveMode === 'pdf' ? 'untitled.pdf' : 'untitled.txt';
+            let ext = saveMode === 'pdf' ? '.pdf' : '.txt';
+            if (!newName.toLowerCase().endsWith(ext)) newName += ext;
+            
+            if(saveMode === 'pdf') { exportLocalPDF(newName, editor.value); } 
+            else { updateFileName(newName); downloadFile(newName, editor.value); backupCurrentFile(); }
+            
+            closeModal('saveAsModal'); showToast(t('savedAs') + ' ' + newName);
+        }
+
+        function downloadFile(filename, content) {
+            const el = document.createElement('a');
+            const blob = new Blob([content], { type: 'text/plain' });
+            el.href = window.URL.createObjectURL(blob); el.download = filename;
+            el.style.display = 'none'; document.body.appendChild(el); el.click(); document.body.removeChild(el);
+        }
+
+        /* 100% Локальный генератор PDF */
+        function exportLocalPDF(filename, rawText) {
+            const text = rawText.trim() !== '' ? rawText : t('placeholder');
+            const canvas = document.createElement('canvas');
+            canvas.style.position = 'absolute'; canvas.style.visibility = 'hidden'; 
+            document.body.appendChild(canvas);
+            
+            const ctx = canvas.getContext('2d');
+            const a4W = 595, margin = 40, maxW = a4W - margin * 2, lineH = 22, fontStyle = '14px sans-serif'; 
+            ctx.font = fontStyle;
+            
+            let lines = [];
+            for (let p of text.split('\n')) {
+                if (p === '') { lines.push(''); continue; }
+                let words = p.split(' '), current = '';
+                for (let word of words) {
+                    let test = current + (current ? ' ' : '') + word;
+                    if (ctx.measureText(test).width > maxW && current.length > 0) {
+                        lines.push(current); current = word;
+                    } else { current = test; }
+                }
+                if (current) lines.push(current);
+            }
+            
+            const pageH = Math.max(842, margin * 2 + lines.length * lineH);
+            const scale = 2;
+            canvas.width = a4W * scale; canvas.height = pageH * scale; ctx.scale(scale, scale);
+            
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, a4W, pageH);
+            ctx.fillStyle = '#000000'; ctx.font = fontStyle; ctx.textBaseline = 'top';
+            
+            let y = margin;
+            for (let line of lines) { ctx.fillText(line, margin, y); y += lineH; }
+            
+            const jpegData = canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+            document.body.removeChild(canvas);
+            
+            const raw = atob(jpegData);
+            const chunks = []; let offset = 0; const xref = [];
+            
+            function pushStr(s) {
+                const arr = new Uint8Array(s.length);
+                for(let i=0; i<s.length; i++) arr[i] = s.charCodeAt(i) & 0xff;
+                chunks.push(arr); offset += arr.length;
+            }
+            function newObj() { xref.push(offset); pushStr(`${xref.length} 0 obj\n`); }
+            
+            pushStr("%PDF-1.3\n%\xBA\xDF\xAC\xFB\n");
+            newObj(); pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+            newObj(); pushStr("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+            newObj(); pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${a4W} ${pageH}] /Resources << /XObject << /I1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);
+            newObj(); 
+            pushStr(`<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${raw.length} >>\nstream\n`);
+            const imgArr = new Uint8Array(raw.length);
+            for(let i=0; i<raw.length; i++) imgArr[i] = raw.charCodeAt(i);
+            chunks.push(imgArr); offset += imgArr.length;
+            pushStr("\nendstream\nendobj\n");
+            newObj();
+            const contents = `q ${a4W} 0 0 ${pageH} 0 0 cm /I1 Do Q`;
+            pushStr(`<< /Length ${contents.length} >>\nstream\n${contents}\nendstream\nendobj\n`);
+            
+            const startXref = offset;
+            pushStr(`xref\n0 ${xref.length + 1}\n0000000000 65535 f \n`);
+            for(let i=0; i<xref.length; i++) pushStr(xref[i].toString().padStart(10, '0') + " 00000 n \n");
+            pushStr(`trailer\n<< /Size ${xref.length + 1} /Root 1 0 R >>\nstartxref\n${startXref}\n%%EOF`);
+            
+            const finalPdf = new Uint8Array(offset); let pos = 0;
+            for(let chunk of chunks) { finalPdf.set(chunk, pos); pos += chunk.length; }
+            
+            const blob = new Blob([finalPdf], { type: 'application/pdf' });
+            const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
+            link.download = filename; link.click(); URL.revokeObjectURL(link.href);
+        }
+
+        function getDrafts() { return JSON.parse(localStorage.getItem('busya_drafts') || '[]'); }
+        function saveDrafts(d) { localStorage.setItem('busya_drafts', JSON.stringify(d)); }
+
+        function openSaveDraftModal() { document.getElementById('draftNameInput').value = ''; openModal('saveDraftModal'); }
+        
+        function confirmSaveDraft() {
+            let name = document.getElementById('draftNameInput').value.trim() || 'Без названия';
+            let drafts = getDrafts();
+            drafts.push({ id: Date.now(), name: name, date: new Date().toLocaleString(), content: editor.value });
+            saveDrafts(drafts);
+            closeModal('saveDraftModal'); showToast(t('saveDraft') + " ✓");
+        }
+
+        function openDraftsListModal() {
+            const list = document.getElementById('draftsList');
+            const drafts = getDrafts();
+            list.innerHTML = '';
+            if(drafts.length === 0) { list.innerHTML = `<li style="opacity:0.6">${t('noDrafts')}</li>`; }
+            else {
+                drafts.forEach(d => {
+                    const li = document.createElement('li'); li.className = 'draft-item';
+                    li.innerHTML = `<span class="draft-item-title">${escapeHtml(d.name)}</span><span class="draft-item-date">${d.date}</span>`;
+                    li.onclick = () => { backupCurrentFile(); editor.value = d.content; updateFileName(d.name); closeModal('draftsListModal'); saveHistoryStack(); updateHighlight(); };
+                    list.appendChild(li);
+                });
+            }
+            openModal('draftsListModal');
+        }
+
+        function deleteAllDrafts() { saveDrafts([]); openDraftsListModal(); }
+        function exportDrafts() {
+            const drafts = getDrafts();
+            if(drafts.length === 0) { showToast(t('noDrafts')); return; }
+            downloadFile('drafts_backup.json', JSON.stringify(drafts, null, 2));
+        }
+
+        function handleShare() {
+            closeMenu();
+            if (navigator.share) { navigator.share({ title: currentFileName, text: editor.value }).catch(console.error); } 
+            else { showToast(t('errorShare')); }
+        }
+
+        function handlePrint() { closeMenu(); setTimeout(() => { window.print(); }, 300); }
+
+        function handleExit() {
+            closeMenu();
+            window.location.href = 'about:blank';
+            window.close();
+        }
+
+        function openSettingsModal() { openModal('settingsModal'); }
+
+        function setTheme(theme) {
+            localStorage.setItem('busya_theme', theme);
+            const root = document.documentElement;
+            document.getElementById('customColors').classList.add('hidden-el');
+            
+            if (theme === 'light') { document.body.removeAttribute('data-theme'); root.style = ''; } 
+            else if (theme === 'dark') { document.body.setAttribute('data-theme', 'dark'); root.style = ''; } 
+            else if (theme === 'custom') { document.body.removeAttribute('data-theme'); document.getElementById('customColors').classList.remove('hidden-el'); applyCustomTheme(); }
+            updateHighlightColor(localStorage.getItem('busya_hl_color') || '#ffff00');
+        }
+
+        function applyCustomTheme() {
+            const h = document.getElementById('colHeader').value, b = document.getElementById('colBg').value, txt = document.getElementById('colText').value;
+            const root = document.documentElement;
+            root.style.setProperty('--header-bg', h); root.style.setProperty('--body-bg', b); root.style.setProperty('--text-color', txt);
+            root.style.setProperty('--menu-bg', b); root.style.setProperty('--modal-bg', b); root.style.setProperty('--menu-text', txt);
+            localStorage.setItem('busya_custom_h', h); localStorage.setItem('busya_custom_b', b); localStorage.setItem('busya_custom_t', txt);
+        }
+
+        function updateHighlightColor(color) {
+            document.documentElement.style.setProperty('--hl-color', color);
+            localStorage.setItem('busya_hl_color', color);
+        }
+
+        window.onload = () => {
+            const savedLang = localStorage.getItem('busya_lang');
+            if (savedLang && translations[savedLang]) { document.getElementById('langSelect').value = savedLang; changeLanguage(savedLang); } 
+            else { updateTexts(); }
+
+            const savedTheme = localStorage.getItem('busya_theme') || 'light';
+            if (savedTheme === 'custom') {
+                document.getElementById('colHeader').value = localStorage.getItem('busya_custom_h') || '#3f51b5';
+                document.getElementById('colBg').value = localStorage.getItem('busya_custom_b') || '#e0e0e0';
+                document.getElementById('colText').value = localStorage.getItem('busya_custom_t') || '#1f2937';
+            }
+            const hlColor = localStorage.getItem('busya_hl_color') || '#ffff00';
+            document.getElementById('colHighlight').value = hlColor;
+            
+            setTheme(savedTheme);
+            historyStack = [editor.value];
+            updateHighlight();
+        };
+    </script>
+</body>
+</html>
